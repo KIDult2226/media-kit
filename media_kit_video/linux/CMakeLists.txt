@@ -56,6 +56,9 @@ if(MEDIA_KIT_LIBS_AVAILABLE)
     PkgConfig::GTK
     PkgConfig::mpv
     PkgConfig::epoxy
+    EGL
+    GLESv2
+    ${CMAKE_DL_LIBS}
   )
 else()
   message(NOTICE "media_kit: WARNING: package:media_kit_libs_*** not found.")

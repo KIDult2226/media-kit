@@ -22,6 +22,10 @@ G_DECLARE_FINAL_TYPE(TextureGL, texture_gl, TEXTURE_GL, TEXTURE_GL, FlTextureGL)
 
 TextureGL* texture_gl_new(VideoOutput* video_output);
 
+// Marks the texture as invalid before the VideoOutput/EGL context is torn
+// down, so an in-flight Flutter populate call cannot touch freed state.
+void texture_gl_invalidate(TextureGL* self);
+
 /**
  * @brief Populates texture with video frame.
  */
