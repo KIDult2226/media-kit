@@ -1,3 +1,16 @@
+> [!IMPORTANT]
+> **Y900 / 8E (SM8750) fork modifications** — maintained by [KIDult2226](https://github.com/KIDult2226) · part of the [Y900 / TB522FU Linux porting hub](https://github.com/KIDult2226/y900-porting).
+>
+> **通用 / Universal**
+> - Linux video rendering fix: restore GdkGLContext hardware rendering, add EGL direct context/texture path, refactor VideoOutput GL rendering and include headers.
+>
+> **Y900 / 8E (SM8750) 专用 / specific**
+> - Used by the Y900 PiliPlus ARM64 build to keep GPU video output working on the Y900 compositor/EGL stack; library consumed by PiliPlus, no standalone executable.
+>
+> **Branch**: `linux-egl-fix` · **Release**: [`y900-20261218`](https://github.com/KIDult2226/media-kit/releases/tag/y900-20261218) · Release asset is a source snapshot of branch `linux-egl-fix`.
+
+---
+
 # [package:media_kit](https://github.com/media-kit/media-kit)
 
 #### A cross-platform video player & audio player for Flutter & Dart.
