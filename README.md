@@ -11,6 +11,27 @@
 
 ---
 
+## 总览 / Overview
+
+![Y900 PiliPlus 通过 media-kit 播放 4K HDR 视频](docs/assets/y900/overview.png)
+
+实机：Lenovo Y900 13"（TB522FU / SM8750）· Arch Linux ARM64 · niri + Dux Shell 2.0 · 3840×2560 @120Hz 3× HiDPI。
+
+### 一眼看懂有什么改变 / At a glance
+
+| 方面 | 上游原版 | 本 fork |
+| --- | --- | --- |
+| Linux GL 渲染 | GdkGLContext 硬件渲染问题 | 恢复 Linux GdkGLContext 硬件渲染；新增 EGL direct context/texture 路径、VideoOutput GL 渲染重构与头文件 |
+| 用途 | 库 | 被 Y900 PiliPlus ARM64 构建使用，在 Y900 合成器/EGL 栈上保持 GPU 视频输出（无独立可执行包） |
+
+### GIF 演示 / Demos
+
+| 功能 | 演示 |
+| --- | --- |
+| PiliPlus 播放 4K HDR 视频（media-kit 渲染） | ![media-kit EGL playback](docs/assets/y900/demo-egl-playback.gif) |
+
+---
+
 # [package:media_kit](https://github.com/media-kit/media-kit)
 
 #### A cross-platform video player & audio player for Flutter & Dart.
