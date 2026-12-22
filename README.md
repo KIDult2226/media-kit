@@ -3,11 +3,13 @@
 >
 > **通用 / Universal**
 > - Linux video rendering fix: restore GdkGLContext hardware rendering, add EGL direct context/texture path, refactor VideoOutput GL rendering and include headers.
+> - Upstream main Linux fixes backported and reconciled on `linux-egl-fix`: `b516040` (#1275), `12f9c7b` (#1290), `deb96a7` (#1288), `2ed8caa` (#1292) and `efd7256` (cherry-picked).
 >
 > **Y900 / 8E (SM8750) 专用 / specific**
 > - Used by the Y900 PiliPlus ARM64 build to keep GPU video output working on the Y900 compositor/EGL stack; library consumed by PiliPlus, no standalone executable.
 >
-> **Branch**: `linux-egl-fix` · **Release**: [`y900-20261218`](https://github.com/KIDult2226/media-kit/releases/tag/y900-20261218) · Release asset is a source snapshot of branch `linux-egl-fix`.
+> **Branch layout**: `main` tracks upstream `media-kit/media-kit` plus these docs. PiliPlus pins `linux-egl-fix` (`ef118a1`), which is based on PiliPlus's `native` branch (`85f0a69`) to keep the `media_kit_video` 1.2.5 Dart / `screen_brightness` API, with the isolated EGL direct-context rendering path and the upstream Linux fixes above. `main` and `native` diverge in unrelated Dart/Android/Windows files, so the resolution is a targeted Linux-layer backport on `linux-egl-fix`, not a force-merge that would break PiliPlus's pinned `native` packages.
+> **Release**: [`y900-20261218`](https://github.com/KIDult2226/media-kit/releases/tag/y900-20261218) · Release asset is a source snapshot of the earlier `linux-egl-fix` tip; current branch head is `ef118a1`.
 
 ---
 
@@ -21,7 +23,7 @@
 
 | 方面 | 上游原版 | 本 fork |
 | --- | --- | --- |
-| Linux GL 渲染 | GdkGLContext 硬件渲染问题 | 恢复 Linux GdkGLContext 硬件渲染；新增 EGL direct context/texture 路径、VideoOutput GL 渲染重构与头文件 |
+| Linux GL 渲染 | GdkGLContext 硬件渲染问题 | 恢复 Linux GdkGLContext 硬件渲染；新增隔离 EGL direct context/texture 路径、VideoOutput GL 渲染重构与头文件；合入上游 main 的 Linux 修复（#1275/#1288/#1290/#1292、efd7256） |
 | 用途 | 库 | 被 Y900 PiliPlus ARM64 构建使用，在 Y900 合成器/EGL 栈上保持 GPU 视频输出（无独立可执行包） |
 
 ### GIF 演示 / Demos
