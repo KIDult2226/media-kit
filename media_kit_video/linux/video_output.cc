@@ -55,7 +55,10 @@ static void video_output_dispose(GObject* object) {
           (void*)self, (void*)self->egl_display, (void*)self->egl_context,
           (void*)g_thread_self());
   
-  // Make sure that no more callbacks are invoked from mpv.
+  // Upstream #1288/#1292 (main) equivalent: detach mpv's update callback before
+  // teardown and only free its GL resources while the owning EGL context is
+  // current. This branch owns a separate isolated EGL context, so the checks
+  // are done against |self->egl_context| rather than a GdkGLContext.
   if (self->render_context) {
     mpv_render_context_set_update_callback(self->render_context, NULL, NULL);
   }
@@ -75,16 +78,26 @@ static void video_output_dispose(GObject* object) {
     EGLSurface flutter_read_surface = mk_egl_direct()->get_current_surface(EGL_READ);
     EGLint previous_api = mk_egl_direct()->query_api();
     
-    // Free mpv_render_context with our own isolated EGL context
+    // Free mpv_render_context with our own isolated EGL context current. If
+    // the context cannot be made current, leaking the mpv context is safer
+    // than freeing GL objects without the context that owns them.
     if (self->render_context != NULL) {
+      gboolean isolated_current = FALSE;
       if (self->egl_context != EGL_NO_CONTEXT) {
         mk_egl_direct()->bind_api(EGL_OPENGL_ES_API);
-        mk_egl_direct()->make_current(self->egl_display, EGL_NO_SURFACE,
-                                      EGL_NO_SURFACE, self->egl_context);
+        isolated_current = mk_egl_direct()->make_current(
+            self->egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE,
+            self->egl_context);
       }
-      mpv_render_context_free(self->render_context);
-      self->render_context = NULL;
-      
+      if (isolated_current) {
+        mpv_render_context_free(self->render_context);
+        self->render_context = NULL;
+      } else {
+        g_printerr(
+            "media_kit: VideoOutput: cannot make isolated EGL context current; "
+            "leaking mpv render context instead of freeing it without GL.\n");
+      }
+
       // Unbind ours, restore previous API, then the previous context.
       mk_egl_direct()->make_current(self->egl_display, EGL_NO_SURFACE,
                                     EGL_NO_SURFACE, EGL_NO_CONTEXT);
@@ -95,20 +108,10 @@ static void video_output_dispose(GObject* object) {
                                       flutter_read_surface, flutter_context);
       }
     }
-    
+
     // TextureGL's dispose needs the isolated context to still be alive.
     g_object_unref(self->texture_gl);
     self->texture_gl = NULL;
-
-    // Clean up EGL resources
-    if (self->egl_context != EGL_NO_CONTEXT) {
-      mk_egl_direct()->destroy_context(self->egl_display, self->egl_context);
-      self->egl_context = EGL_NO_CONTEXT;
-    }
-    if (self->egl_surface != EGL_NO_SURFACE) {
-      mk_egl_direct()->destroy_surface(self->egl_display, self->egl_surface);
-      self->egl_surface = EGL_NO_SURFACE;
-    }
   }
   // S/W
   if (self->texture_sw) {
@@ -120,6 +123,17 @@ static void video_output_dispose(GObject* object) {
       mpv_render_context_free(self->render_context);
       self->render_context = NULL;
     }
+  }
+
+  // Clean up EGL resources even when H/W texture registration failed before
+  // |texture_gl| was kept (upstream #1288 resource-lifetime rule).
+  if (self->egl_context != EGL_NO_CONTEXT) {
+    mk_egl_direct()->destroy_context(self->egl_display, self->egl_context);
+    self->egl_context = EGL_NO_CONTEXT;
+  }
+  if (self->egl_surface != EGL_NO_SURFACE) {
+    mk_egl_direct()->destroy_surface(self->egl_display, self->egl_surface);
+    self->egl_surface = EGL_NO_SURFACE;
   }
   
   g_clear_pointer(&self->info_codec, g_free);
@@ -310,6 +324,9 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
             }
           }
           if (made_current) {
+            // Upstream #1290 (main) equivalent: the GL context must be current
+            // before mpv_render_context_create(). Here it is our isolated EGL
+            // context made current above, not Flutter's GdkGLContext.
             // Create the texture object, but do NOT publish it to Flutter and
             // do NOT install mpv's update callback until after this thread has
             // unbound the EGL context (below). mpv may invoke the callback
@@ -384,8 +401,32 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
               } else {
                 g_printerr(
                     "media_kit: VideoOutput: Failed to register texture.\n");
-                mpv_render_context_free(self->render_context);
-                self->render_context = NULL;
+                // The isolated context was unbound above; make it current
+                // again before freeing mpv's GL render context (#1288/#1292).
+                gboolean isolated_current = FALSE;
+                if (self->egl_context != EGL_NO_CONTEXT) {
+                  mk_egl_direct()->bind_api(EGL_OPENGL_ES_API);
+                  isolated_current = mk_egl_direct()->make_current(
+                      self->egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE,
+                      self->egl_context);
+                }
+                if (isolated_current) {
+                  mpv_render_context_free(self->render_context);
+                  self->render_context = NULL;
+                } else {
+                  g_printerr(
+                      "media_kit: VideoOutput: cannot make isolated EGL "
+                      "context current; leaking mpv render context.\n");
+                }
+                mk_egl_direct()->make_current(self->egl_display, EGL_NO_SURFACE,
+                                              EGL_NO_SURFACE, EGL_NO_CONTEXT);
+                mk_egl_direct()->bind_api(previous_api);
+                if (flutter_display != EGL_NO_DISPLAY &&
+                    flutter_context != EGL_NO_CONTEXT) {
+                  mk_egl_direct()->make_current(
+                      flutter_display, flutter_draw_surface,
+                      flutter_read_surface, flutter_context);
+                }
                 g_clear_object(&self->texture_gl);
                 hardware_acceleration_supported = FALSE;
               }

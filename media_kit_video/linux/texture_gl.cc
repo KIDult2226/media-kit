@@ -48,6 +48,9 @@ static void texture_gl_dispose(GObject* object) {
   TextureGL* self = TEXTURE_GL(object);
   VideoOutput* video_output = self->video_output;
 
+  // Upstream #1288 (main) equivalent: delete GL objects only after making the
+  // owning EGL context current. Flutter's |name| lives in the raster context,
+  // so only the isolated-context mpv/export objects are deleted below.
   EGLDisplay previous_display = mk_egl_direct()->get_current_display();
   EGLContext previous_context = mk_egl_direct()->get_current_context();
   EGLSurface previous_draw = mk_egl_direct()->get_current_surface(EGL_DRAW);
@@ -406,6 +409,9 @@ static gboolean texture_gl_populate_body(TextureGL* self,
       // Flutter's context is already current, so we're ready to render
     }
     
+    // Upstream #1292 (main) equivalent: keep Flutter's raster EGL context safe
+    // while rendering in the isolated context, unbind our FBO before returning,
+    // and restore Flutter's context/API afterwards.
     // Save Flutter's current context
     EGLDisplay flutter_display = mk_egl_direct()->get_current_display();
     EGLContext flutter_context = mk_egl_direct()->get_current_context();
