@@ -9,7 +9,7 @@
 > - Used by the Y900 PiliPlus ARM64 build to keep GPU video output working on the Y900 compositor/EGL stack; library consumed by PiliPlus, no standalone executable.
 >
 > **Branch layout**: `main` (`9703a21`, tracks upstream `media-kit/media-kit` plus these docs) and `linux-egl-fix` (`ef118a1`, the PiliPlus pin), which is based on PiliPlus's `native` branch (`85f0a69`) to keep the `media_kit_video` 1.2.5 Dart / `screen_brightness` API, with the isolated EGL direct-context rendering path and the upstream Linux fixes above. `main` and `native` diverge in unrelated Dart/Android/Windows files, so the resolution is a targeted Linux-layer backport on `linux-egl-fix`, not a force-merge that would break PiliPlus's pinned `native` packages.
-> **Release**: [`y900-20261218`](https://github.com/KIDult2226/media-kit/releases/tag/y900-20261218) · Release asset is a source snapshot of the earlier `linux-egl-fix` tip; current branch head is `ef118a1`.
+> **Distribution**: git branch/commit (`linux-egl-fix`, pinned by PiliPlus builds via commit hash); the old `y900-20261218` source-snapshot release was removed as superseded by git pins.
 
 ---
 
