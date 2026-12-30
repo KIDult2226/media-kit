@@ -1,3 +1,39 @@
+> [!IMPORTANT]
+> **Y900 / 8E (SM8750) fork modifications** — maintained by [KIDult2226](https://github.com/KIDult2226) · part of the [Y900 / TB522FU Linux porting hub](https://github.com/KIDult2226/y900-porting).
+>
+> **通用 / Universal**
+> - Linux video rendering fix: restore GdkGLContext hardware rendering, add EGL direct context/texture path, refactor VideoOutput GL rendering and include headers.
+> - Upstream main Linux fixes backported and reconciled on `main`: `b516040` (#1275), `12f9c7b` (#1290), `deb96a7` (#1288), `2ed8caa` (#1292) and `efd7256` (cherry-picked).
+>
+> **Y900 / 8E (SM8750) 专用 / specific**
+> - Used by the Y900 PiliPlus ARM64 build to keep GPU video output working on the Y900 compositor/EGL stack; library consumed by PiliPlus, no standalone executable.
+>
+> **Branch layout**: `main` (`9703a21`, tracks upstream `media-kit/media-kit` plus these docs) and `main` (`ef118a1`, the PiliPlus pin), which is based on PiliPlus's `native` branch (`85f0a69`) to keep the `media_kit_video` 1.2.5 Dart / `screen_brightness` API, with the isolated EGL direct-context rendering path and the upstream Linux fixes above. `main` and `native` diverge in unrelated Dart/Android/Windows files, so the resolution is a targeted Linux-layer backport on `main`, not a force-merge that would break PiliPlus's pinned `native` packages.
+> **Distribution**: git branch/commit (`main`, pinned by PiliPlus builds via commit hash); the old `y900-20261218` source-snapshot release was removed as superseded by git pins.
+
+---
+
+## 总览 / Overview
+
+![Y900 PiliPlus 通过 media-kit 播放 4K HDR 视频](docs/assets/y900/overview.png)
+
+实机：Lenovo Y900 13"（TB522FU / SM8750）· Arch Linux ARM64 · niri + Dux Shell 2.0 · 3840×2560 @120Hz 3× HiDPI。
+
+### 一眼看懂有什么改变 / At a glance
+
+| 方面 | 上游原版 | 本 fork |
+| --- | --- | --- |
+| Linux GL 渲染 | GdkGLContext 硬件渲染问题 | 恢复 Linux GdkGLContext 硬件渲染；新增隔离 EGL direct context/texture 路径、VideoOutput GL 渲染重构与头文件；合入上游 main 的 Linux 修复（#1275/#1288/#1290/#1292、efd7256） |
+| 用途 | 库 | 被 Y900 PiliPlus ARM64 构建使用，在 Y900 合成器/EGL 栈上保持 GPU 视频输出（无独立可执行包） |
+
+### GIF 演示 / Demos
+
+| 功能 | 演示 |
+| --- | --- |
+| PiliPlus 播放 4K HDR 视频（media-kit 渲染） | ![media-kit EGL playback](docs/assets/y900/demo-egl-playback.gif) |
+
+---
+
 # [package:media_kit](https://github.com/media-kit/media-kit)
 
 #### A cross-platform video player & audio player for Flutter & Dart.
@@ -46,17 +82,17 @@
 
 ```yaml
 dependencies:
-  media_kit: ^1.1.11 # Primary package.
-  media_kit_video: ^1.2.5 # For video rendering.
-  media_kit_libs_video: ^1.0.5 # Native video dependencies.
+  media_kit: ^1.2.1 # Primary package.
+  media_kit_video: ^1.3.1 # For video rendering.
+  media_kit_libs_video: ^1.0.7 # Native video dependencies.
 ```
 
 #### For apps that need audio playback:
 
 ```yaml
 dependencies:
-  media_kit: ^1.1.11 # Primary package.
-  media_kit_libs_audio: ^1.0.5 # Native audio dependencies.
+  media_kit: ^1.2.1 # Primary package.
+  media_kit_libs_audio: ^1.0.7 # Native audio dependencies.
 ```
 
 **Notes:**
@@ -472,6 +508,7 @@ The following state(s) are available as events:
 | `Stream<bool>`              | `buffering`    | Whether buffering or not.                                                                                |
 | `Stream<Duration>`          | `buffer`       | Current buffer position. This indicates how much of the stream has been decoded & cached by the demuxer. |
 | `Stream<PlaylistMode>`      | `playlistMode` | Current playlist mode.                                                                                   |
+| `Stream<bool>`              | `shuffle`      | Whether playlist is shuffled or not.
 | `Stream<AudioParams>`       | `audioParams`  | Audio parameters of the currently playing media source e.g. sample rate, channels, etc.                  |
 | `Stream<VideoParams>`       | `videoParams`  | Video parameters of the currently playing media source e.g. width, height, rotation etc.                 |
 | `Stream<double?>`           | `audioBitrate` | Audio bitrate of the currently playing media source.                                                     |
@@ -1683,6 +1720,21 @@ This is as simple as [adding one line to `linux/CMakeLists.txt`](https://github.
 target_link_libraries(${BINARY_NAME} PRIVATE ${MIMALLOC_LIB})
 ```
 
+In case you prefer dynamic linking of mimalloc, you can additionally add the following line to your `linux/CMakeLists.txt`:
+
+```cmake
+# use dynamically linked mimalloc
+set(MIMALLOC_USE_STATIC_LIBS OFF)
+```
+
+In this case, please ensure you install `libmimalloc-dev` at compile time and `libmimalloc2.0` as runtime dependencies.
+
+#### Ubuntu/Debian
+
+```bash
+sudo apt install libmimalloc-dev libmimalloc2.0
+```
+
 ### Web
 
 On the web, **libmpv is not used**. Video & audio playback is handled by embedding [HTML `<video>` element](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/video). The format support depends upon the web browser. It happens to be extremely limited as compared to native platforms.
@@ -1712,25 +1764,12 @@ classDiagram
 
   NativePlayer <.. NativeLibrary
   NativePlayer <.. Initializer
-  Initializer o-- InitializerIsolate
-  Initializer o-- InitializerNativeEventLoop
 
   Playable <.. Media
   Playable <.. Playlist
 
   class Initializer {
     +create(path: String, callback: Function, options: Map<String, String>): Future<Pointer<mpv_handle>>
-    +dispose(handle: Pointer<mpv_handle>)
-  }
-
-  class InitializerIsolate {
-    +create(path: String, callback: Function, options: Map<String, String>): Future<Pointer<mpv_handle>>
-    +dispose(handle: Pointer<mpv_handle>)
-  }
-
-  class InitializerNativeEventLoop {
-    +ensureInitialized()
-    +create(path: String, callback: Future<void> Function(Pointer<mpv_event> event), options: Map<String, String>): Future<Pointer<mpv_handle>>
     +dispose(handle: Pointer<mpv_handle>)
   }
 
@@ -1966,46 +2005,50 @@ classDiagram
   VideoOutput <.. MediaKitAndroidHelper: Create & dispose JNI global object reference to android.view.Surface (for --wid)
 
   class MediaKitVideoPlugin {
-    +Activity activity$
     -MethodChannel channel
-    -TextureRegistry textureRegistry
     -VideoOutputManager videoOutputManager
   }
 
   class VideoOutputManager {
     -HashMap<Long, VideoOutput> videoOutputs
-    -MethodChannel channelReference
     -TextureRegistry textureRegistryReference
     -Object lock
 
-    +create(handle: long): VideoOutput
-    +dispose(handle: long): void
-    +createSurface(handle: long): long
-    +setSurfaceTextureSize(handle: long, width: int, height: int): void
+    +create(handle: long, textureUpdateCallback: TextureUpdateCallback)
+    +dispose(handle: long)
+    +setSurfaceSize(handle: long, width: int, height: int): long
   }
 
   class VideoOutput {
-    +long id
-    +long wid
+    $Method newGlobalObjectRef
+    $Method deleteGlobalObjectRef
+    $Handler handler
 
-    -Surface surface
-    -TextureRegistry.SurfaceTextureEntry surfaceTextureEntry
-    -Method newGlobalObjectRef
-    -Method deleteGlobalObjectRef
+    -long id
+    -long wid
+
+    -TextureUpdateCallback textureUpdateCallback
+    -TextureRegistry.SurfaceProducer surfaceProducer
 
     -long handle
     -MethodChannel channelReference
     -TextureRegistry textureRegistryReference
 
     +dispose()
-    +createSurface(): long
-    +setSurfaceTextureSize(width: int, height: int)
+    +setSurfaceSize(width: int, height: int)
+    +setSurfaceSize(width: int, height: int, force: boolean)
+    -setSurfaceTextureSize(width: int, height: int)
+    +onSurfaceCreated()
+    +onSurfaceDestroyed()
+
+    $newGlobalObjectRef(object: Object): long
+    $deleteGlobalObjectRef(ref: long)
   }
 
   class MediaKitAndroidHelper {
     +newGlobalObjectRef(obj: Object): long
-    +deleteGlobalObjectRef(ref: long): void
-    +setApplicationContext(context: Context): void
+    +deleteGlobalObjectRef(ref: long)
+    +setApplicationContext(context: Context)
     +copyAssetToExternalFilesDir(assetName: String): String
   }
 
@@ -2207,13 +2250,15 @@ Alternative backends may be implemented in future to meet certain demands (& pro
 
 [package:media_kit](https://github.com/media-kit/media-kit) is entirely written in Dart. It uses dart:ffi to invoke native C API of libmpv through it's shared libraries. All the callback management, event-`Stream`s, other methods to control playback of audio/video are implemented in Dart with the help of FFI. Event management i.e. `position`, `duration`, `bitrate`, `audioParams` `Stream`s are important to render changes in the UI.
 
-A [big limitation with FFI in Dart SDK](https://github.com/dart-lang/sdk/issues/37022) has been that it does not support async callbacks from another thread. Learn more about this at: [dart/sdk#37022](https://github.com/dart-lang/sdk/issues/37022). Following situation will explain better:
+~~A [big limitation with FFI in Dart SDK](https://github.com/dart-lang/sdk/issues/37022) has been that it does not support async callbacks from another thread. Learn more about this at: [dart/sdk#37022](https://github.com/dart-lang/sdk/issues/37022). Following situation will explain better:~~
 
-> If you pass a function pointer from Dart to C code, you can invoke it fine. But, as soon as you invoke it from some other thread on the native side, Dart VM will instantly crash. This feature is important because most events take place on a background thread.
+> ~~If you pass a function pointer from Dart to C code, you can invoke it fine. But, as soon as you invoke it from some other thread on the native side, Dart VM will instantly crash. This feature is important because most events take place on a background thread.~~
 
-However, I could easily do this within Dart because [libmpv](https://github.com/mpv-player/mpv/tree/master/libmpv) offers an "event polling"-like way to listen to events. I got awesome idea to spawn a background [`Isolate`](https://api.flutter.dev/flutter/dart-isolate/Isolate-class.html), where I run the event-loop. I get the memory address of each event and forward it outside the [`Isolate`](https://api.flutter.dev/flutter/dart-isolate/Isolate-class.html) with the help of [`ReceivePort`](https://api.dart.dev/stable/2.18.6/dart-isolate/ReceivePort-class.html), where I finally interpret it using more FFI code. I have explained this in detail within [the in-code comments of initializer.dart, where I had to perform a lot more trickery to get this to work](https://github.com/media-kit/media-kit/blob/master/media_kit/lib/src/libmpv/core/initializer.dart).
+~~However, I could easily do this within Dart because [libmpv](https://github.com/mpv-player/mpv/tree/master/libmpv) offers an "event polling"-like way to listen to events. I got awesome idea to spawn a background [`Isolate`](https://api.flutter.dev/flutter/dart-isolate/Isolate-class.html), where I run the event-loop. I get the memory address of each event and forward it outside the [`Isolate`](https://api.flutter.dev/flutter/dart-isolate/Isolate-class.html) with the help of [`ReceivePort`](https://api.dart.dev/stable/2.18.6/dart-isolate/ReceivePort-class.html), where I finally interpret it using more FFI code. I have explained this in detail within [the in-code comments of initializer.dart, where I had to perform a lot more trickery to get this to work](https://github.com/media-kit/media-kit/blob/master/media_kit/lib/src/libmpv/core/initializer.dart).~~
 
-**Thus, invoking native methods & handling of events etc. could be done within 100% Dart using FFI.** This is enough for audio playback & supports both Flutter SDK & Dart VM. Although event handling works entirely within Dart. Later, it was discovered that going beyond certain number of simultaneous instances caused a deadlock ([dart-lang/sdk#51254](https://github.com/dart-lang/sdk/issues/51254) & [dart-lang/sdk#51261](https://github.com/dart-lang/sdk/issues/51261)), making UI entirely freezed along-side any other Dart code in execution. To deal with this, a new package [package:media_kit_native_event_loop](#packagemedia_kit_native_event_loop) is created. Adding [package:media_kit_native_event_loop](#packagemedia_kit_native_event_loop) to `pubspec.yaml` automatically resolves this issue without any chagnes to code!
+~~**Thus, invoking native methods & handling of events etc. could be done within 100% Dart using FFI.** This is enough for audio playback & supports both Flutter SDK & Dart VM. Although event handling works entirely within Dart. Later, it was discovered that going beyond certain number of simultaneous instances caused a deadlock ([dart-lang/sdk#51254](https://github.com/dart-lang/sdk/issues/51254) & [dart-lang/sdk#51261](https://github.com/dart-lang/sdk/issues/51261)), making UI entirely freezed along-side any other Dart code in execution. To deal with this, a new package [package:media_kit_native_event_loop](#packagemedia_kit_native_event_loop) is created. Adding [package:media_kit_native_event_loop](#packagemedia_kit_native_event_loop) to `pubspec.yaml` automatically resolves this issue without any chagnes to code!~~
+
+**Update:** The above issue is resolved in Dart SDK 3.1.0. [`NativeCallable`](https://api.flutter.dev/flutter/dart-ffi/NativeCallable-class.html) can now be used to make async C callbacks.
 
 However, no such "event-polling" like API is possible for video rendering. So, I best idea seemed to create a new package [`package:media_kit_video`](https://github.com/media-kit/media-kit) for specifically offering platform-specific video embedding implementation which internally handles Flutter's Texture Registry API & libmpv's OpenGL rendering API. This package only consumes the `mpv_handle*` (which can be shared as primitive `int` value easily) of the instance (created with [package:media_kit](https://github.com/media-kit/media-kit) through FFI) to setup a new viewport. Detailed implementation is discussed below.
 
